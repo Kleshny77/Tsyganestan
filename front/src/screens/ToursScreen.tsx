@@ -1,443 +1,338 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  FlatList,
-  TextInput,
-  Modal,
-  ScrollView,
-  ActivityIndicator,
   Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import { useAuth } from '../context/AuthContext';
-import {
-  listTours,
-  createTour,
-  updateTour,
-  deleteTour,
-  Tour,
-  TourPayload,
-} from '../api/tours';
-import { ApiError } from '../api/client';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { PrimaryButton } from '../components/PrimaryButton';
+import { useApp } from '../context/AppContext';
+import type { ToursStackParamList } from '../navigation/types';
+import type { Tour } from '../types';
+import { colors } from '../theme/colors';
 
-const ACCENT = '#0A5C8A';
-const ACCENT_LIGHT = '#E8F4FD';
+type Props = NativeStackScreenProps<ToursStackParamList, 'ToursHome'>;
 
-function formatPrice(price: number) {
-  return price.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 });
+function matchesSearch(t: Tour, q: string) {
+  if (!q.trim()) return true;
+  const s = `${t.companyName} ${t.title} ${t.description} ${t.countries.join(' ')} ${t.cities.join(' ')}`.toLowerCase();
+  return s.includes(q.toLowerCase());
 }
 
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-}
+export function ToursScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets();
+  const { accountType, user, tours, getAllowedSearchLetters, isTourUnlocked } =
+    useApp();
+  const [q, setQ] = useState('');
+  const [bizTab, setBizTab] = useState<'all' | 'mine'>('all');
 
-const EMPTY_FORM: TourPayload = { title: '', description: '', price: 0, location: '' };
+  const allowed = getAllowedSearchLetters();
+  const allowedSet = useMemo(() => new Set(allowed), [allowed]);
 
-export default function ToursScreen() {
-  const { token, role, userId } = useAuth();
-  const [tours, setTours] = useState<Tour[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const [selectedTour, setSelectedTour] = useState<Tour | null>(null);
-  const [detailVisible, setDetailVisible] = useState(false);
-
-  const [formVisible, setFormVisible] = useState(false);
-  const [editingTour, setEditingTour] = useState<Tour | null>(null);
-  const [form, setForm] = useState<TourPayload>(EMPTY_FORM);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [formLoading, setFormLoading] = useState(false);
-
-  const canManage = role === 'tour_agent' || role === 'admin';
-
-  const loadTours = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      const data = await listTours();
-      setTours(data);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Ошибка загрузки');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadTours();
-  }, [loadTours]);
-
-  const openCreate = () => {
-    setEditingTour(null);
-    setForm(EMPTY_FORM);
-    setFormError(null);
-    setFormVisible(true);
+  const onChangeQuery = (t: string) => {
+    const lower = t.toLowerCase();
+    const next = [...lower]
+      .filter(ch => ch === ' ' || allowedSet.has(ch))
+      .join('');
+    setQ(next);
   };
 
-  const openEdit = (tour: Tour) => {
-    setEditingTour(tour);
-    setForm({
-      title: tour.title,
-      description: tour.description,
-      price: tour.price,
-      location: tour.location,
-    });
-    setFormError(null);
-    setDetailVisible(false);
-    setFormVisible(true);
-  };
+  const ownerKey = user?.companyName || user?.email || '';
 
-  const handleSubmit = async () => {
-    if (!form.title || !form.description || !form.location || !form.price) {
-      setFormError('Заполните все поля');
-      return;
+  const list = useMemo(() => {
+    let base = tours.filter(x => matchesSearch(x, q));
+    if (accountType === 'business' && bizTab === 'mine') {
+      base = base.filter(
+        x => x.ownerCompanyId && x.ownerCompanyId === ownerKey,
+      );
     }
-    if (!token) return;
-    setFormLoading(true);
-    setFormError(null);
-    try {
-      if (editingTour) {
-        await updateTour(editingTour.id, form, token);
-      } else {
-        await createTour(form, token);
-      }
-      setFormVisible(false);
-      loadTours(true);
-    } catch (e) {
-      setFormError(e instanceof ApiError ? e.message : 'Ошибка сохранения');
-    } finally {
-      setFormLoading(false);
-    }
-  };
+    return base;
+  }, [accountType, bizTab, ownerKey, q, tours]);
 
-  const handleDelete = async (tour: Tour) => {
-    if (!token) return;
-    const confirm = window.confirm(`Удалить тур «${tour.title}»?`);
-    if (!confirm) return;
-    try {
-      await deleteTour(tour.id, token);
-      setDetailVisible(false);
-      loadTours(true);
-    } catch (e) {
-      Alert.alert('Ошибка', e instanceof ApiError ? e.message : 'Не удалось удалить');
-    }
-  };
-
-  const canEditTour = (tour: Tour) =>
-    role === 'admin' || (role === 'tour_agent' && tour.created_by === userId);
-
-  const renderTour = ({ item }: { item: Tour }) => (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() => {
-        setSelectedTour(item);
-        setDetailVisible(true);
-      }}
-      activeOpacity={0.8}>
-      <View style={styles.cardHeader}>
-        <Text style={styles.cardLocation}>📍 {item.location}</Text>
-        <Text style={styles.cardPrice}>{formatPrice(item.price)}</Text>
-      </View>
-      <Text style={styles.cardTitle}>{item.title}</Text>
-      <Text style={styles.cardDesc} numberOfLines={2}>
-        {item.description}
-      </Text>
-      <Text style={styles.cardDate}>Добавлено {formatDate(item.created_at)}</Text>
-    </TouchableOpacity>
-  );
-
-  if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={ACCENT} />
-        <Text style={styles.loadingText}>Загружаем туры...</Text>
-      </View>
-    );
-  }
-
-  if (error) {
-    return (
-      <View style={styles.centered}>
-        <Text style={styles.errorTitle}>⚠️ Ошибка</Text>
-        <Text style={styles.errorMsg}>{error}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={() => loadTours()}>
-          <Text style={styles.retryText}>Повторить</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  const hintLetters =
+    accountType === 'business'
+      ? 'Бизнес-аккаунт: поиск без ограничений по буквам.'
+      : `Доступны только буквы: ${allowed.join(', ')}`;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Туры</Text>
-        {canManage && (
-          <TouchableOpacity style={styles.addBtn} onPress={openCreate}>
-            <Text style={styles.addBtnText}>+ Добавить</Text>
-          </TouchableOpacity>
-        )}
+    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+      <Text style={styles.title}>Плохие туры</Text>
+      <Text style={styles.sub}>Худшие предложения на рынке</Text>
+
+      {accountType === 'business' ? (
+        <View style={styles.segment}>
+          <Seg
+            label="Все туры"
+            active={bizTab === 'all'}
+            onPress={() => setBizTab('all')}
+          />
+          <Seg
+            label="Мои туры"
+            active={bizTab === 'mine'}
+            onPress={() => setBizTab('mine')}
+          />
+        </View>
+      ) : null}
+
+      <View style={styles.searchWrap}>
+        <Text style={styles.searchIcon}>🔍</Text>
+        <TextInput
+          value={q}
+          onChangeText={onChangeQuery}
+          placeholder="Поиск..."
+          placeholderTextColor={colors.textMuted}
+          style={styles.search}
+        />
+      </View>
+      <View style={styles.hintRow}>
+        <Text style={styles.hintIcon}>💡</Text>
+        <Text style={styles.hint}>{hintLetters}</Text>
       </View>
 
-      <FlatList
-        data={tours}
-        keyExtractor={t => String(t.id)}
-        renderItem={renderTour}
-        contentContainerStyle={styles.list}
-        onRefresh={() => {
-          setRefreshing(true);
-          loadTours(true);
+      {accountType === 'business' && bizTab === 'mine' ? (
+        <Pressable
+          style={styles.fab}
+          onPress={() => navigation.navigate('AddTour')}
+          accessibilityLabel="Добавить тур">
+          <Text style={styles.fabText}>＋</Text>
+        </Pressable>
+      ) : null}
+
+      <ScrollView
+        contentContainerStyle={{
+          paddingBottom: insets.bottom + 100,
+          paddingTop: 8,
         }}
-        refreshing={refreshing}
-        ListEmptyComponent={
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyText}>🏝 Туров пока нет</Text>
-            {canManage && (
-              <Text style={styles.emptyHint}>Добавьте первый тур!</Text>
-            )}
-          </View>
-        }
-      />
+        showsVerticalScrollIndicator={false}>
+        {list.map(t => (
+          <TourCard
+            key={t.id}
+            tour={t}
+            unlocked={isTourUnlocked(t)}
+            onBook={() =>
+              navigation.navigate('GyroBooking', { kind: 'tour', tourId: t.id })
+            }
+            onGift={() => navigation.navigate('Gift', { kind: 'tour' })}
+          />
+        ))}
+        {list.length === 0 ? (
+          <Text style={styles.empty}>Пусто. Добавьте тур или смените поиск.</Text>
+        ) : null}
+      </ScrollView>
+    </View>
+  );
+}
 
-      {/* Tour detail modal */}
-      <Modal
-        visible={detailVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setDetailVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            {selectedTour && (
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={styles.modalHeaderRow}>
-                  <TouchableOpacity onPress={() => setDetailVisible(false)}>
-                    <Text style={styles.modalClose}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-                <Text style={styles.detailLocation}>📍 {selectedTour.location}</Text>
-                <Text style={styles.detailTitle}>{selectedTour.title}</Text>
-                <Text style={styles.detailPrice}>{formatPrice(selectedTour.price)}</Text>
-                <Text style={styles.detailDesc}>{selectedTour.description}</Text>
-                <Text style={styles.detailMeta}>
-                  Добавлено {formatDate(selectedTour.created_at)}
-                </Text>
-                {canEditTour(selectedTour) && (
-                  <View style={styles.actionRow}>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.editBtn]}
-                      onPress={() => openEdit(selectedTour)}>
-                      <Text style={styles.actionBtnText}>✏️ Редактировать</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.deleteBtn]}
-                      onPress={() => handleDelete(selectedTour)}>
-                      <Text style={[styles.actionBtnText, { color: '#E53935' }]}>🗑 Удалить</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Modal>
+function Seg({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.seg, active && styles.segActive]}>
+      <Text style={[styles.segText, active && styles.segTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
 
-      {/* Create / edit form modal */}
-      <Modal
-        visible={formVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setFormVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              <View style={styles.modalHeaderRow}>
-                <Text style={styles.formTitle}>
-                  {editingTour ? 'Редактировать тур' : 'Новый тур'}
-                </Text>
-                <TouchableOpacity onPress={() => setFormVisible(false)}>
-                  <Text style={styles.modalClose}>✕</Text>
-                </TouchableOpacity>
-              </View>
-
-              {formError ? (
-                <View style={styles.errorBox}>
-                  <Text style={styles.errorBoxText}>{formError}</Text>
-                </View>
-              ) : null}
-
-              {(
-                [
-                  { key: 'title', label: 'Название', placeholder: 'Тур мечты в Сочи' },
-                  { key: 'location', label: 'Место', placeholder: 'Сочи, Россия' },
-                  { key: 'price', label: 'Цена (₽)', placeholder: '99999', numeric: true },
-                ] as const
-              ).map(({ key, label, placeholder, numeric }) => (
-                <View key={key}>
-                  <Text style={styles.label}>{label}</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder={placeholder}
-                    keyboardType={numeric ? 'numeric' : 'default'}
-                    value={key === 'price' ? (form.price === 0 ? '' : String(form.price)) : form[key]}
-                    onChangeText={v =>
-                      setForm(f => ({
-                        ...f,
-                        [key]: key === 'price' ? (parseFloat(v) || 0) : v,
-                      }))
-                    }
-                  />
+function TourCard({
+  tour,
+  unlocked,
+  onBook,
+  onGift,
+}: {
+  tour: Tour;
+  unlocked: boolean;
+  onBook: () => void;
+  onGift: () => void;
+}) {
+  return (
+    <View style={styles.card}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View style={styles.gallery}>
+          {tour.galleryUris?.length
+            ? tour.galleryUris.map((u, i) => (
+                <Image key={i} source={{ uri: u }} style={styles.gimg} />
+              ))
+            : tour.galleryEmoji.map((e, i) => (
+                <View key={i} style={styles.gph}>
+                  <Text style={styles.gemoji}>{e}</Text>
                 </View>
               ))}
-
-              <Text style={styles.label}>Описание</Text>
-              <TextInput
-                style={[styles.input, styles.textarea]}
-                placeholder="Расскажите о туре..."
-                multiline
-                numberOfLines={4}
-                value={form.description}
-                onChangeText={v => setForm(f => ({ ...f, description: v }))}
-              />
-
-              <TouchableOpacity
-                style={[styles.button, formLoading && styles.buttonDisabled]}
-                onPress={handleSubmit}
-                disabled={formLoading}>
-                {formLoading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.buttonText}>
-                    {editingTour ? 'Сохранить' : 'Добавить тур'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
         </View>
-      </Modal>
+      </ScrollView>
+      <View style={styles.cardTop}>
+        <Text style={styles.company}>{tour.companyName}</Text>
+        <Text style={styles.star}>⭐ {tour.rating.toFixed(1)}</Text>
+      </View>
+      <Text style={styles.ttitle}>{tour.title}</Text>
+      <Text style={styles.desc}>{tour.description}</Text>
+      <Text style={styles.tagHead}>Страны</Text>
+      <View style={styles.tags}>
+        {tour.countries.map(c => (
+          <View key={c} style={[styles.tag, styles.tagBlue]}>
+            <Text style={styles.tagBlueT}>{c}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.tagHead}>Города</Text>
+      <View style={styles.tags}>
+        {tour.cities.map(c => (
+          <View key={c} style={[styles.tag, styles.tagGreen]}>
+            <Text style={styles.tagGreenT}>{c}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.tagHead}>Достопримечательности</Text>
+      <View style={styles.tags}>
+        {tour.sights.map(c => (
+          <View key={c} style={[styles.tag, styles.tagPurple]}>
+            <Text style={styles.tagPurpleT}>{c}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.price}>
+        {tour.price.toLocaleString('ru-RU')}₽
+      </Text>
+      <View style={styles.actions}>
+        <PrimaryButton
+          title={unlocked ? 'Забронировать' : 'Заблокировано 🔒'}
+          onPress={() => {
+            if (!unlocked) {
+              Alert.alert(
+                'Тур закрыт',
+                'Купите ачивку в профиле, чтобы открыть это направление.',
+              );
+              return;
+            }
+            onBook();
+          }}
+          style={{ flex: 1, opacity: unlocked ? 1 : 0.55 }}
+        />
+        <Pressable style={styles.giftBtn} onPress={onGift}>
+          <Text style={styles.giftEmoji}>🎁</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F0F4F8' },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  root: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 20 },
+  title: { fontSize: 26, fontWeight: '800', color: colors.text },
+  sub: { fontSize: 15, color: colors.textSecondary, marginTop: 6, marginBottom: 12 },
+  segment: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  seg: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
-    padding: 20,
-    paddingTop: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E8EDF2',
+    backgroundColor: colors.surface,
   },
-  headerTitle: { fontSize: 22, fontWeight: '800', color: '#1A2332' },
-  addBtn: {
-    backgroundColor: ACCENT,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+  segActive: { borderColor: colors.text, backgroundColor: '#fff' },
+  segText: { fontWeight: '600', color: colors.textSecondary },
+  segTextActive: { color: colors.text },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    marginBottom: 8,
   },
-  addBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  list: { padding: 16, gap: 12 },
+  searchIcon: { fontSize: 16, marginRight: 8 },
+  search: { flex: 1, paddingVertical: 12, fontSize: 16, color: colors.text },
+  hintRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  hintIcon: { fontSize: 14, marginTop: 2 },
+  hint: { flex: 1, color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
+  fab: {
+    position: 'absolute',
+    right: 24,
+    bottom: 100,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  fabText: { color: '#fff', fontSize: 28, fontWeight: '300', marginTop: -2 },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  cardLocation: { fontSize: 12, color: '#888' },
-  cardPrice: { fontSize: 15, fontWeight: '800', color: ACCENT },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: '#1A2332', marginBottom: 4 },
-  cardDesc: { fontSize: 13, color: '#666', lineHeight: 18, marginBottom: 8 },
-  cardDate: { fontSize: 11, color: '#AAB' },
-  loadingText: { marginTop: 12, color: '#888', fontSize: 14 },
-  errorTitle: { fontSize: 20, color: '#E53935', marginBottom: 8 },
-  errorMsg: { fontSize: 14, color: '#666', textAlign: 'center', marginBottom: 16 },
-  retryBtn: { backgroundColor: ACCENT, borderRadius: 10, paddingHorizontal: 24, paddingVertical: 12 },
-  retryText: { color: '#fff', fontWeight: '700' },
-  emptyBox: { alignItems: 'center', paddingTop: 60 },
-  emptyText: { fontSize: 20, color: '#AAB', marginBottom: 8 },
-  emptyHint: { fontSize: 14, color: '#AAB' },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 24,
-    maxHeight: '85%',
-  },
-  modalHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  modalClose: { fontSize: 20, color: '#888', padding: 4 },
-  formTitle: { fontSize: 18, fontWeight: '700', color: '#1A2332' },
-  detailLocation: { fontSize: 13, color: '#888', marginBottom: 4 },
-  detailTitle: { fontSize: 22, fontWeight: '800', color: '#1A2332', marginBottom: 8 },
-  detailPrice: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: ACCENT,
-    marginBottom: 12,
-  },
-  detailDesc: { fontSize: 15, color: '#444', lineHeight: 22, marginBottom: 16 },
-  detailMeta: { fontSize: 12, color: '#AAB', marginBottom: 16 },
-  actionRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
-  actionBtn: {
-    flex: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderWidth: 1.5,
-  },
-  editBtn: { borderColor: ACCENT, backgroundColor: ACCENT_LIGHT },
-  deleteBtn: { borderColor: '#E53935', backgroundColor: '#FFF0F0' },
-  actionBtnText: { fontWeight: '600', fontSize: 14, color: ACCENT },
-  label: { fontSize: 13, color: '#555', fontWeight: '600', marginBottom: 6, marginTop: 12 },
-  input: {
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#DDE3ED',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: '#222',
-    backgroundColor: '#FAFBFC',
+    borderColor: colors.border,
   },
-  textarea: { minHeight: 90, textAlignVertical: 'top' },
-  errorBox: {
-    backgroundColor: '#FFF0F0',
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 8,
-    borderLeftWidth: 3,
-    borderLeftColor: '#E53935',
-  },
-  errorBoxText: { color: '#E53935', fontSize: 13 },
-  button: {
-    backgroundColor: ACCENT,
-    borderRadius: 10,
-    paddingVertical: 14,
+  gallery: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  gph: {
+    width: 72,
+    height: 72,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
     alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 8,
+    justifyContent: 'center',
   },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  gemoji: { fontSize: 32 },
+  gimg: { width: 72, height: 72, borderRadius: 14, backgroundColor: colors.surface },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between' },
+  company: { color: colors.textSecondary, fontWeight: '600' },
+  star: { color: colors.star, fontWeight: '700' },
+  ttitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 8 },
+  desc: { color: colors.textSecondary, marginTop: 6, lineHeight: 20 },
+  tagHead: {
+    marginTop: 10,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  tag: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  tagBlue: { backgroundColor: colors.tagBlue },
+  tagBlueT: { color: colors.tagBlueText, fontWeight: '700', fontSize: 13 },
+  tagGreen: { backgroundColor: colors.tagGreen },
+  tagGreenT: { color: colors.tagGreenText, fontWeight: '700', fontSize: 13 },
+  tagPurple: { backgroundColor: colors.tagPurple },
+  tagPurpleT: { color: colors.tagPurpleText, fontWeight: '700', fontSize: 13 },
+  price: {
+    marginTop: 14,
+    fontSize: 22,
+    fontWeight: '900',
+    color: colors.primary,
+  },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' },
+  giftBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#FFE4EC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  giftEmoji: { fontSize: 22 },
+  empty: { textAlign: 'center', color: colors.textSecondary, marginTop: 40 },
 });
