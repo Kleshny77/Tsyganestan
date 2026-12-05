@@ -28,6 +28,8 @@ class AuthService:
         self.user_repo = user_repo
 
     def register(self, username: str, email: str, password: str, role: UserRole = UserRole.USER) -> User:
+        if role not in {UserRole.USER, UserRole.TOUR_AGENT}:
+            raise ValueError("This role is unavailable during registration")
         if self.user_repo.get_by_username(username):
             raise ValueError("Username already exists")
         if self.user_repo.get_by_email(email):

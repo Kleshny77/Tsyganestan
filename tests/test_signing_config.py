@@ -41,3 +41,22 @@ class SigningConfigTest(unittest.TestCase):
     def test_production_accepts_an_explicit_key(self):
         result = self.run_config(value=secrets.token_urlsafe(64))
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+    def test_self_registration_cannot_assign_admin_role(self):
+        result = self.run_config(
+            mode="test",
+            expression=(
+                "from unittest.mock import Mock\n"
+                "from app.domain.enums import UserRole\n"
+                "from app.services.auth import AuthService\n"
+                "repo = Mock()\n"
+                "try:\n"
+                "    AuthService(repo).register('tester', 'tester@example.org', 'fixture-password', UserRole.ADMIN)\n"
+                "except ValueError:\n"
+                "    assert not repo.mock_calls\n"
+                "else:\n"
+                "    raise AssertionError('Admin roles cannot be assigned at registration')\n"
+            ),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)

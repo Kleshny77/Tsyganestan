@@ -25,6 +25,8 @@ The API documentation is at http://localhost:8000/docs.
 
 Set a unique `SECRET_KEY` of at least 32 bytes in the deployment environment. Development generates a per-process key if the setting is empty. Sign Android releases with a separate release key. GitHub Actions builds a debug APK.
 
+Self-registration is available to users and tour agents. Administrators are provisioned separately.
+
 ### Frontend on React Native Web, port 8081
 
 ```bash
