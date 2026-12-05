@@ -59,6 +59,10 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
+      - name: Verify configured host fingerprint
+        env:
+          SERVER_HOST_FINGERPRINT: ${{ secrets.SERVER_HOST_FINGERPRINT }}
+        run: test -n "$SERVER_HOST_FINGERPRINT"
       - name: Deploy to server via SSH
         uses: appleboy/ssh-action@v1.0.0
         env:
