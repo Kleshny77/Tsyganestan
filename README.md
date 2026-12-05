@@ -1,5 +1,7 @@
 # Tsyganestan · Travel Marketplace Demo
 
+**Русский** · [English](README.en.md)
+
 Шуточный прототип маркетплейса путешествий, сделанный для чемпионата. В основе — каталог авиабилетов и туров, пользовательские и бизнес-сценарии. Клиент на React Native, сервер на FastAPI.
 
 [Открыть веб-демо](https://kleshny77.github.io/Tsyganestan/) · [Концепция проекта](CONCEPT.md)
