@@ -19,7 +19,8 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: 'yarn'
+          cache: npm
+          cache-dependency-path: front/package-lock.json
 
       - name: Setup Java JDK
         uses: actions/setup-java@v5
@@ -27,18 +28,9 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-
       - name: Install front dependencies
         working-directory: front
-        run: yarn install --frozen-lockfile
-
-      - name: Create debug keystore
-        working-directory: front/android/app
-        run: |
-          if [ -f debug.keystore ]; then rm debug.keystore; fi
-          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+        run: npm ci --legacy-peer-deps --ignore-scripts
 
       - name: Build Android Debug APK
         working-directory: front/android

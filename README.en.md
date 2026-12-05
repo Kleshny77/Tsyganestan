@@ -14,8 +14,8 @@ The web demo runs on test data. It showcases the interface and the main navigati
 
 ```bash
 # Locally with SQLite
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+pip install -r requirements-local.txt
+APP_ENV=development uvicorn app.main:app --reload
 
 # With Docker Compose and Postgres
 make run-local
@@ -23,12 +23,14 @@ make run-local
 
 The API documentation is at http://localhost:8000/docs.
 
+Set a unique `SECRET_KEY` of at least 32 bytes in the deployment environment. Development generates a per-process key if the setting is empty. Sign Android releases with a separate release key. GitHub Actions builds a debug APK.
+
 ### Frontend on React Native Web, port 8081
 
 ```bash
 cd front
-yarn install
-yarn web
+npm ci --legacy-peer-deps --ignore-scripts
+npm run web
 ```
 
 Open http://localhost:8081.

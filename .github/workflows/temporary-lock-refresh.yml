@@ -1,0 +1,26 @@
+name: Temporary npm lock refresh
+
+on:
+  push:
+    branches: [security/web-hardening]
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Resolve maintained lock versions
+        working-directory: front
+        run: npm update --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - name: Upload refreshed lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: front-package-lock
+          path: front/package-lock.json
+          retention-days: 1

@@ -8,7 +8,7 @@ web:
 # Сборка как на GitHub Pages. Пример: make web-build-pages PUBLIC_PATH=/Tsyganestan/
 PUBLIC_PATH ?= /Tsyganestan/
 web-build-pages:
-	@cd front && PUBLIC_PATH=$(PUBLIC_PATH) yarn web:build && touch dist/.nojekyll
+	@cd front && PUBLIC_PATH=$(PUBLIC_PATH) npm run web:build && touch dist/.nojekyll
 
 # Копия проекта в ~/Tsyganestan-ascii-build + npm + pod install (обход кириллицы в пути для iOS).
 ios-sync-ascii:

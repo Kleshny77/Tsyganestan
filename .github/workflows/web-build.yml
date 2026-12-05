@@ -7,6 +7,8 @@ name: Deploy Web to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -29,14 +31,12 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: 'yarn'
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
+          cache: npm
+          cache-dependency-path: front/package-lock.json
 
       - name: Install front dependencies
         working-directory: front
-        run: yarn install --frozen-lockfile
+        run: npm ci --legacy-peer-deps --ignore-scripts
 
       - name: Build Web App
         working-directory: front
@@ -46,18 +46,20 @@ jobs:
           NODE_ENV: production
           # Вшить моки в артефакт Pages — вход/регистрация без Railway и CORS
           PUBLIC_FORCE_API_MOCK: '1'
-        run: yarn web:build
+        run: npm run web:build
 
       - name: Jekyll off + SPA
         run: |
           touch front/dist/.nojekyll
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: front/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

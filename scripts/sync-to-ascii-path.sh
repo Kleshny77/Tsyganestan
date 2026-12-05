@@ -20,7 +20,7 @@ rsync -a --delete \
 
 cd "$DST/front"
 if [[ ! -d node_modules ]]; then
-  npm install --legacy-peer-deps
+  npm ci --legacy-peer-deps --ignore-scripts
 else
   npm install --legacy-peer-deps
 fi
