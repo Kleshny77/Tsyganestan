@@ -26,6 +26,23 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -r requirements-local.txt
       - run: python -m unittest discover -s tests
+      - name: Smoke-test local registration and login
+        shell: bash
+        env:
+          APP_ENV: test
+          DATABASE_URL: sqlite:///${{ runner.temp }}/travel-test.db
+        run: |
+          set -euo pipefail
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          api=http://127.0.0.1:8000
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors "$api/" >/dev/null
+          curl -fsS -H 'Content-Type: application/json' \
+            -d '{"username":"audit_fixture","email":"audit-fixture@example.org","password":"fixture-password"}' \
+            "$api/auth/register" | jq -e '.username == "audit_fixture"'
+          curl -fsS -H 'Content-Type: application/json' \
+            -d '{"username":"audit_fixture","password":"fixture-password"}' \
+            "$api/auth/login" | jq -e '.access_token | (type == "string" and length > 0)'
 
   build-and-push:
     if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
