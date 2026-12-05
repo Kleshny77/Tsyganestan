@@ -134,7 +134,6 @@ Thumbs.db
 **/debug.keystore
 *.jks
 *.keystore
-!front/android/app/debug.keystore
 
 # Web build
 front/dist/
@@ -149,3 +148,9 @@ coverage/
 # Misc
 *.bak
 *.backup
+
+# Python runtime data
+__pycache__/
+*.pyc
+*.db
+.venv/

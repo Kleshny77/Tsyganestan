@@ -14,8 +14,8 @@
 
 ```bash
 # Локально через SQLite
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+pip install -r requirements-local.txt
+APP_ENV=development uvicorn app.main:app --reload
 
 # Через Docker Compose (Postgres)
 make run-local
@@ -23,12 +23,16 @@ make run-local
 
 Документация API: http://localhost:8000/docs
 
+Для развёртывания задайте уникальный `SECRET_KEY` длиной от 32 байт через окружение. В режиме разработки при пустой настройке ключ генерируется на время работы процесса. Для выпусков Android используйте собственную release-подпись. GitHub Actions собирает APK для отладки.
+
+Самостоятельная регистрация доступна для пользователя и турагента. Роль администратора назначается отдельно.
+
 ### Фронтенд (React Native Web, порт 8081)
 
 ```bash
 cd front
-yarn install
-yarn web
+npm ci --legacy-peer-deps --ignore-scripts
+npm run web
 ```
 
 Откройте http://localhost:8081

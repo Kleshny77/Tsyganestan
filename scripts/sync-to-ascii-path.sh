@@ -19,11 +19,7 @@ rsync -a --delete \
   "$SRC/" "$DST/"
 
 cd "$DST/front"
-if [[ ! -d node_modules ]]; then
-  npm install --legacy-peer-deps
-else
-  npm install --legacy-peer-deps
-fi
+npm ci --legacy-peer-deps --ignore-scripts
 
 cd ios
 pod install

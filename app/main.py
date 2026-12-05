@@ -17,7 +17,6 @@ _default_origins = [
     "http://127.0.0.1:3000",
     "http://localhost:3010",
     "http://127.0.0.1:3010",
-    # GitHub Pages (Origin без пути к репо); дублируем regex на случай старых деплоев
     "https://kleshny77.github.io",
 ]
 _extra_origins = [
@@ -29,8 +28,6 @@ _extra_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[*_default_origins, *_extra_origins],
-    # GitHub Pages: Origin = https://<user>.github.io (без пути к репо)
-    allow_origin_regex=r"https://[a-zA-Z0-9_.-]+\.github\.io",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

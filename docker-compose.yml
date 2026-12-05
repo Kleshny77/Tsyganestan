@@ -8,19 +8,20 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: travel_db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
   web:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       - db
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/travel_db
-      SECRET_KEY: ${SECRET_KEY}
+      APP_ENV: development
+      SECRET_KEY: ${SECRET_KEY:-}
     volumes:
       - .:/app
 

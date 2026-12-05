@@ -7,7 +7,7 @@ class UserCreate(BaseModel):
     username: str
     email: EmailStr
     password: str
-    role: Optional[UserRole] = UserRole.USER
+    role: UserRole = UserRole.USER
 
 class UserResponse(BaseModel):
     id: int

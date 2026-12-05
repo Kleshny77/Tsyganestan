@@ -19,14 +19,12 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: 'yarn'
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
+          cache: npm
+          cache-dependency-path: front/package-lock.json
 
       - name: Install front dependencies
         working-directory: front
-        run: yarn install --frozen-lockfile
+        run: npm ci --legacy-peer-deps --ignore-scripts
 
       - name: Install CocoaPods dependencies
         working-directory: front/ios
@@ -42,7 +40,8 @@ jobs:
             -scheme Front \
             -sdk iphonesimulator \
             -configuration Debug \
-            -destination 'platform=iOS Simulator,name=iPhone 14' \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO
 
